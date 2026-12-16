@@ -1,4 +1,4 @@
-const CACHE = 'ledina-v7';
+const CACHE = 'ledina-v8';
 const ASSETS = [
   './manifest.json',
   './icon-192.png',
