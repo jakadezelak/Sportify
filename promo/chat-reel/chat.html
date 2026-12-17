@@ -1,0 +1,78 @@
+<!DOCTYPE html>
+<html lang="sl"><head><meta charset="utf-8">
+<style>
+@font-face{font-family:'DM Sans';src:url(fonts/DMSans.ttf)}
+@font-face{font-family:'Bebas';src:url(fonts/BebasNeue.ttf)}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:432px;height:768px;overflow:hidden;background:#0d0f0d;font-family:'DM Sans','Noto Color Emoji',sans-serif;color:#e8ede8}
+#app{position:absolute;inset:0;display:flex;flex-direction:column}
+.status{height:26px;display:flex;justify-content:space-between;align-items:center;padding:0 22px;font-size:12px;font-weight:600}
+.head{display:flex;align-items:center;gap:10px;padding:8px 14px 10px;background:#141814;border-bottom:1px solid #1f261f}
+.back{font-size:22px;color:#2ECC71;width:16px}
+.av{width:38px;height:38px;border-radius:50%;background:#1a7a42;display:flex;align-items:center;justify-content:center;font-size:20px}
+.ttl{font-weight:600;font-size:16px}
+.sub{font-size:12px;color:#6b7d6b;margin-top:1px;height:15px}
+.sub.typing{color:#2ECC71}
+#feed{flex:1;overflow:hidden;position:relative;background:
+ radial-gradient(circle at 20% 30%,rgba(46,204,113,.04),transparent 40%),radial-gradient(circle at 80% 70%,rgba(46,204,113,.03),transparent 40%),#0d0f0d}
+#list{position:absolute;left:0;right:0;bottom:0;padding:0 12px 10px;display:flex;flex-direction:column}
+.w{overflow:hidden;flex:none}
+.inner{padding-top:6px}
+.b{display:inline-block;max-width:78%;background:#1c221c;border-radius:4px 16px 16px 16px;padding:7px 11px 8px;font-size:16.5px;line-height:1.3;transform-origin:0 50%}
+.n{font-size:12.5px;font-weight:700;margin-bottom:2px}
+.tm{font-size:10px;color:#6b7d6b;float:right;margin:6px 0 -4px 10px}
+.img img{display:block;width:210px;height:272px;object-fit:cover;object-position:top;border-radius:10px;margin:3px 0 5px}
+.typ{display:inline-flex;gap:4px;padding:12px 14px}
+.typ i{width:7px;height:7px;border-radius:50%;background:#6b7d6b;display:block}
+.bar{height:56px;background:#141814;display:flex;align-items:center;gap:10px;padding:0 12px;border-top:1px solid #1f261f}
+.inp{flex:1;height:36px;border-radius:18px;background:#1c221c;color:#6b7d6b;font-size:14px;display:flex;align-items:center;padding:0 14px}
+.snd{width:36px;height:36px;border-radius:50%;background:#2ECC71}
+.ov{position:absolute;left:0;right:0;display:flex;justify-content:center;pointer-events:none}
+.ov span{font-family:'Bebas','Noto Color Emoji';text-align:center;line-height:1.02;background:#000c;border-radius:10px;padding:10px 16px 6px;letter-spacing:.5px}
+#hook{top:150px}#hook span{font-size:44px}
+#hook em,#end em{color:#2ECC71;font-style:normal}
+#end{top:260px}#end span{font-size:46px}
+#quiet{top:330px}#quiet span{font-family:'DM Sans';font-style:italic;font-size:17px;background:#000a;padding:8px 14px;color:#cfd8cf}
+</style></head><body>
+<div id="app">
+ <div class="status"><span>21:47</span><span>▂▄▆ 82%</span></div>
+ <div class="head"><div class="back">‹</div><div class="av">⚽</div><div><div class="ttl">Torek nogomet ⚽</div><div class="sub" id="sub">Matej, Rok, Gašper, Urban +6</div></div></div>
+ <div id="feed"><div id="list"></div></div>
+ <div class="bar"><div class="inp">Sporočilo</div><div class="snd"></div></div>
+</div>
+<div class="ov" id="hook"><span>VSAK PONEDELJEK<br><em>V NAŠI SKUPINI:</em></span></div>
+<div class="ov" id="quiet"><span>*3 sekunde tišine*</span></div>
+<div class="ov" id="end"><span>OZNAČI TISTEGA,<br><em>KI SE VEDNO PRITOŽUJE</em> 👇</span></div>
+<script>
+const C={Matej:'#2ECC71',Rok:'#F39C12',Gašper:'#5dade2',Urban:'#E74C3C',Tilen:'#af7ac5',Žan:'#48c9b0',Miha:'#f5b041',Blaž:'#ec7063',Klemen:'#85c1e9',Nejc:'#58d68d'};
+const CFG=window.CFG||{};
+const M=CFG.script||[];
+const TYPING=CFG.typing||[11.0,13.0,'Nejc'];
+if(CFG.hook!==undefined){const h=document.getElementById('hook');if(CFG.hook)h.firstElementChild.innerHTML=CFG.hook;else h.remove();}
+window.POPS=M.map(m=>[m[0],m[3]||'']);window.DUR=CFG.dur||21;
+const list=document.getElementById('list');
+const items=M.map(([t,who,txt,kind],i)=>{
+ const w=document.createElement('div');w.className='w';
+ const prev=M[i-1];const same=prev&&prev[1]===who;
+ w.innerHTML=`<div class="inner"><div class="b ${kind||''}">${same?'':`<div class="n" style="color:${C[who]}">${who}</div>`}${kind==='img'?'<img src="assets/teams.png">':''}${txt}<span class="tm">21:${String(40+Math.floor(t/3)).padStart(2,'0')}</span></div></div>`;
+ list.appendChild(w);return {t,w,b:w.querySelector('.b'),h:0};
+});
+const tw=document.createElement('div');tw.className='w';
+tw.innerHTML=`<div class="inner"><div class="b typ"><i></i><i></i><i></i></div></div>`;list.appendChild(tw);
+const twH={h:0};
+function measure(){items.forEach(it=>{it.w.style.height='auto';it.h=it.w.offsetHeight});tw.style.height='auto';twH.h=tw.offsetHeight;}
+const ease=x=>1-Math.pow(1-Math.min(Math.max(x,0),1),3);
+const fade=(el,t,a,b,d=.25)=>{const o=Math.min(ease((t-a)/d),1-ease((t-b)/d));el.style.opacity=Math.max(0,o);el.style.transform=`scale(${.92+.08*Math.max(0,o)})`;};
+window.render=function(t){
+ items.forEach(it=>{const p=ease((t-it.t)/0.2);it.w.style.height=(it.h*p)+'px';it.b.style.opacity=p;it.b.style.transform=`scale(${.85+.15*p})`;});
+ const typing=t>=TYPING[0]&&t<TYPING[1];
+ const tp=typing?ease((t-TYPING[0])/.2):0;tw.style.height=(twH.h*tp)+'px';
+ tw.querySelectorAll('i').forEach((d,k)=>{d.style.transform=`translateY(${-3*Math.max(0,Math.sin(t*9-k*.9))}px)`;d.style.opacity=.5+.5*Math.max(0,Math.sin(t*9-k*.9))});
+ const sub=document.getElementById('sub');
+ if(typing){sub.textContent='Nejc piše…';sub.className='sub typing'}else{sub.textContent='Matej, Rok, Gašper, Urban +6';sub.className='sub'}
+ const hk=document.getElementById('hook');if(hk)fade(hk,t,-1,CFG.hookEnd||2.6);
+ fade(document.getElementById('quiet'),t,...(CFG.quiet||[13.6,15.3]));
+ fade(document.getElementById('end'),t,CFG.end||18.9,99);
+};
+window.addEventListener('load',()=>document.fonts.ready.then(()=>{measure();window.READY=true;render(0)}));
+</script></body></html>

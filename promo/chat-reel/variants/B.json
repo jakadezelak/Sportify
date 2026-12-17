@@ -1,0 +1,27 @@
+{
+  "dur": 21,
+  "typing": [11.0, 13.0, "Nejc"],
+  "quiet": [13.6, 15.3],
+  "end": 18.9,
+  "hookEnd": 2.8,
+  "hook": "POV:<br><em>PONEDELJEK ZVEČER</em><br>V SKUPINI ZA NOGOMET",
+  "script": [
+    [0.5, "Matej", "Kdo jutri? 🙋‍♂️"],
+    [1.5, "Rok", "jaz ✅"],
+    [2.3, "Gašper", "jaz. AMPAK ne spet z Urbanom"],
+    [3.5, "Urban", "kaj je narobe z mano 😐"],
+    [4.4, "Gašper", "5 porazov zapored bro"],
+    [5.4, "Tilen", "mene ste lani 4x zapored dali v slabšo ekipo"],
+    [6.6, "Žan", "grem samo če sem z Rokom"],
+    [7.5, "Rok", "jaz grem samo če NISI z mano 💀"],
+    [8.5, "Miha", "kdo bo delil ekipe? spet Blaž?"],
+    [9.3, "Blaž", "ja kdo pa drug"],
+    [10.0, "Klemen", "zato smo zgubili zadnje 3"],
+    [10.7, "Tilen", "😂😂😂"],
+    [13.0, "Nejc", "ekipe za jutri. po statistiki 📊", "img"],
+    [15.6, "Gašper", "…"],
+    [16.4, "Urban", "ok fer"],
+    [17.2, "Tilen", "kje si to dobil 👀"],
+    [18.1, "Nejc", "app. ni več izgovorov 😏"]
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "hook": null,
+  "dur": 20,
+  "typing": [10.0, 12.0, "Nejc"],
+  "quiet": [12.6, 14.3],
+  "end": 17.9,
+  "script": [
+    [-0.3, "Gašper", "če me spet date z Urbanom NE pridem 😤"],
+    [0.9, "Urban", "kaj je narobe z mano 😐"],
+    [1.8, "Gašper", "5 porazov zapored bro"],
+    [2.8, "Matej", "a sploh kdo pride jutri? 🙋‍♂️"],
+    [3.6, "Rok", "jaz ✅"],
+    [4.4, "Tilen", "mene ste lani 4x zapored dali v slabšo ekipo"],
+    [5.6, "Žan", "grem samo če sem z Rokom"],
+    [6.5, "Rok", "jaz grem samo če NISI z mano 💀"],
+    [7.5, "Miha", "kdo bo delil ekipe? spet Blaž?"],
+    [8.3, "Blaž", "ja kdo pa drug"],
+    [9.0, "Klemen", "zato smo zgubili zadnje 3"],
+    [9.7, "Tilen", "😂😂😂"],
+    [12.0, "Nejc", "ekipe za jutri. po statistiki 📊", "img"],
+    [14.6, "Gašper", "…"],
+    [15.4, "Urban", "ok fer"],
+    [16.2, "Tilen", "kje si to dobil 👀"],
+    [17.1, "Nejc", "app. ni več izgovorov 😏"]
+  ]
+}
