@@ -64,29 +64,21 @@ Trenutna verzija: `'v3'` — ob spremembi se localStorage samodejno ponastavi na
 
 ## Algoritmi
 
-### Ocena igralca
-```js
-function ocenaIgralca(stats) {
-  const winRate = zmage / tekme;
-  const drawRate = neodloceno / tekme;
-
-  // Forma: zadnjih 5 tekem, novejše dobijo večjo težo
-  zadnjih5.forEach((r, i) => {
-    const weight = (i + 1) / 5;
-    if (r === 'W') formaBonus += weight * 0.3;
-    if (r === 'D') formaBonus += weight * 0.1;
-  });
-
-  return winRate * 100 + drawRate * 30 + formaBonus * 100;
-}
-```
+### Ocena igralca (Elo)
+- Vsak igralec začne z **1000** (`ELO_ZACETNA`).
+- Tekme se obdelajo kronološko (isti datum = vrstni red vnosa).
+- Moč ekipe = povprečje Elo ocen igralcev (`rnd*` in `Golman` se ne štejejo).
+- Pričakovan izid: `E = 1 / (1 + 10^((nasprotnik - moja) / 400))`, dejanski: zmaga 1, remi 0.5, poraz 0.
+- Sprememba: `K × množitelj × (izid - E)`
+  - `K` = 40 (< 10 tekem), 28 (< 30 tekem), 20 (sicer)
+  - množitelj = `1 + min(|razlika golov|, 10) / 20` (največ ×1.5, brez golov ×1)
+- Funkcije: `izracunajElo()`, `ocenaIgralca(stats)`; zgodovina sprememb v `stats[ime].eloZgodovina`.
 
 ### Generiranje ekip
-Serpentinsko razporejanje po oceni:
-- Razvrsti prisotne po oceni (najboljši prvo)
-- Par 0: 1→beli, 2→črni
-- Par 1: 3→črni, 4→beli
-- Par 2: 5→beli, 6→črni ... (izmenjuje)
+- `najdiRazdelitve()` za do 22 igralcev preizkusi **vse** razdelitve, nad tem pa zamenjave parov iz naključnih začetkov.
+- Cilj: najmanjša razlika povprečnih Elo ocen (pri lihem številu ima ena ekipa igralca več).
+- Vse razdelitve, ki so od najboljše slabše za največ `EKIPE_TOLERANCA` (3 točke), so enakovredne — **Premešaj** izbere naključno med njimi.
+- Prikaže se še verjetnost zmage za vsako ekipo.
 
 ---
 

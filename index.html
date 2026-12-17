@@ -454,7 +454,7 @@
           <th>P</th>
           <th>%</th>
           <th>Forma (zadnjih 5)</th>
-          <th>Ocena</th>
+          <th>Elo</th>
         </tr>
       </thead>
       <tbody id="lestvica-body"></tbody>
@@ -768,25 +768,94 @@ function izracunajStatistiko() {
   Object.values(stats).forEach(s => {
     s.rezultati.sort((a, b) => a.datum.localeCompare(b.datum));
   });
-  
+
+  // Elo ocene
+  const elo = izracunajElo();
+  Object.entries(stats).forEach(([ime, s]) => {
+    s.elo = elo[ime] ? elo[ime].ocena : ELO_ZACETNA;
+    s.eloZgodovina = elo[ime] ? elo[ime].zgodovina : [];
+  });
+
   return stats;
 }
 
-function ocenaIgralca(st) {
-  if (st.tekme === 0) return 0;
-  const winRate = st.zmage / st.tekme;
-  const drawRate = st.neodloceno / st.tekme;
-  
-  // Forma: zadnjih 5
-  const zadnjih5 = st.rezultati.slice(-5);
-  let formaBonus = 0;
-  zadnjih5.forEach((r, i) => {
-    const weight = (i + 1) / 5; // novejše teže
-    if (r.r === 'W') formaBonus += weight * 0.3;
-    else if (r.r === 'D') formaBonus += weight * 0.1;
+// ============================================================
+// ELO OCENA
+// ============================================================
+// Vsak igralec začne s 1000. Po vsaki tekmi se ocena popravi glede na
+// pričakovan izid: ekipa z nižjim povprečjem, ki zmaga, dobi več točk.
+const ELO_ZACETNA = 1000;
+
+function jeStetIgralec(p) {
+  return p && !p.startsWith('rnd') && p !== 'Golman';
+}
+
+// K faktor: novi igralci se premikajo hitreje, stalni počasneje
+function eloK(steviloTekem) {
+  if (steviloTekem < 10) return 40;
+  if (steviloTekem < 30) return 28;
+  return 20;
+}
+
+function pricakovanIzid(povpMoja, povpNasprotnik) {
+  return 1 / (1 + Math.pow(10, (povpNasprotnik - povpMoja) / 400));
+}
+
+// Večja razlika v golih = malo večja sprememba (največ ×1.5)
+function eloMnozitelj(tekma) {
+  if (tekma.goliBeli == null || tekma.goliCrni == null) return 1;
+  const razlika = Math.abs(tekma.goliBeli - tekma.goliCrni);
+  return 1 + Math.min(razlika, 10) / 20;
+}
+
+function izracunajElo() {
+  const igr = {}; // ime -> { ocena, tekme, zgodovina }
+  const get = ime => igr[ime] || (igr[ime] = { ocena: ELO_ZACETNA, tekme: 0, zgodovina: [] });
+  const povp = ekipa => ekipa.length
+    ? ekipa.reduce((s, p) => s + get(p).ocena, 0) / ekipa.length
+    : ELO_ZACETNA;
+
+  // Kronološko; tekme z istim datumom ostanejo v vrstnem redu vnosa
+  const urejene = tekme
+    .map((t, i) => ({ t, i }))
+    .sort((a, b) => a.t.datum.localeCompare(b.t.datum) || a.i - b.i)
+    .map(x => x.t);
+
+  urejene.forEach(t => {
+    const beli = [...new Set((t.beli || []).filter(jeStetIgralec))];
+    const crni = [...new Set((t.crni || []).filter(jeStetIgralec))].filter(p => !beli.includes(p));
+    if (!beli.length || !crni.length) return;
+
+    const povpBeli = povp(beli);
+    const povpCrni = povp(crni);
+    const sBeli = t.rezultat === 'zmaga_beli' ? 1 : t.rezultat === 'zmaga_crni' ? 0 : 0.5;
+    const mult = eloMnozitelj(t);
+
+    const spremembe = [];
+    [[beli, povpBeli, povpCrni, sBeli], [crni, povpCrni, povpBeli, 1 - sBeli]].forEach(([ekipa, moja, nasp, izid]) => {
+      const E = pricakovanIzid(moja, nasp);
+      ekipa.forEach(p => {
+        const g = get(p);
+        const delta = eloK(g.tekme) * mult * (izid - E);
+        spremembe.push({ g, delta, zapis: {
+          datum: t.datum, r: izid === 1 ? 'W' : izid === 0 ? 'L' : 'D',
+          prej: g.ocena, moja, nasp, E, delta
+        }});
+      });
+    });
+    // Uporabi šele po izračunu, da vrstni red igralcev ne vpliva na rezultat
+    spremembe.forEach(({ g, delta, zapis }) => {
+      g.ocena += delta;
+      g.tekme++;
+      g.zgodovina.push(zapis);
+    });
   });
-  
-  return winRate * 100 + drawRate * 30 + formaBonus * 100;
+
+  return igr;
+}
+
+function ocenaIgralca(st) {
+  return st && st.elo != null ? st.elo : ELO_ZACETNA;
 }
 
 // ============================================================
@@ -820,7 +889,9 @@ function renderLestvica() {
     <div class="stat-box"><div class="big-stat">${list[0]?.ime.split(' ')[0] || '-'}</div><div class="label">Trenutno #1</div></div>
   `;
   
-  const maxOcena = list[0]?.ocena || 1;
+  const maxOcena = list.length ? Math.max(...list.map(p => p.ocena)) : ELO_ZACETNA;
+  const minOcena = list.length ? Math.min(...list.map(p => p.ocena)) : ELO_ZACETNA;
+  const razpon = Math.max(maxOcena - minOcena, 1);
   const tbody = document.getElementById('lestvica-body');
   tbody.innerHTML = '';
   
@@ -850,7 +921,7 @@ function renderLestvica() {
         <td><div class="forma">${formaDots}</div></td>
         <td>
           <div style="font-size:12px;font-weight:600;color:var(--muted)">${Math.round(p.ocena)}</div>
-          <div class="score-bar"><div class="score-bar-fill" style="width:${(p.ocena/maxOcena)*100}%"></div></div>
+          <div class="score-bar"><div class="score-bar-fill" style="width:${10 + ((p.ocena - minOcena) / razpon) * 90}%"></div></div>
         </td>
       </tr>
     `;
@@ -899,6 +970,65 @@ function deselectAllPlayers() {
   renderEkipeGrid();
 }
 
+// Vrne seznam razdelitev (Set indeksov za bele) z najmanjšo razliko povprečnih ocen.
+// Do 22 igralcev preizkusi vse možnosti, nad tem uporabi zamenjave parov.
+const EKIPE_TOLERANCA = 3; // razdelitve, ki so od najboljše slabše za največ toliko, so enakovredne
+
+function najdiRazdelitve(ocene) {
+  const n = ocene.length;
+  const k = Math.floor(n / 2);          // beli dobijo manjšo ali enako polovico
+  const skupaj = ocene.reduce((a, b) => a + b, 0);
+  const razlika = (vsotaA, velA) => Math.abs(vsotaA / velA - (skupaj - vsotaA) / (n - velA));
+
+  let best = Infinity;
+  let kandidati = [];
+  const dodaj = (izbor, d) => {
+    if (d < best) {
+      best = d;
+      kandidati = kandidati.filter(c => c.d <= best + EKIPE_TOLERANCA);
+    }
+    if (d <= best + EKIPE_TOLERANCA && kandidati.length < 500) kandidati.push({ s: new Set(izbor), d });
+  };
+
+  if (n <= 22) {
+    const izbor = [];
+    // Pri enako velikih ekipah fiksiraj prvega igralca v belih (zrcalne razdelitve so enake)
+    const rek = (od, vsota) => {
+      if (izbor.length === k) { dodaj(izbor, razlika(vsota, k)); return; }
+      if (n - od < k - izbor.length) return;
+      for (let i = od; i < n; i++) {
+        if (n % 2 === 0 && izbor.length === 0 && i > 0) break;
+        izbor.push(i); rek(i + 1, vsota + ocene[i]); izbor.pop();
+      }
+    };
+    rek(0, 0);
+  } else {
+    for (let poskus = 0; poskus < 50; poskus++) {
+      const idx = [...Array(n).keys()].sort(() => Math.random() - 0.5);
+      let A = idx.slice(0, k), B = idx.slice(k);
+      let vsotaA = A.reduce((s, i) => s + ocene[i], 0);
+      let izboljsano = true;
+      while (izboljsano) {
+        izboljsano = false;
+        for (let a = 0; a < A.length; a++) for (let b = 0; b < B.length; b++) {
+          const nova = vsotaA - ocene[A[a]] + ocene[B[b]];
+          if (razlika(nova, k) < razlika(vsotaA, k) - 1e-9) {
+            [A[a], B[b]] = [B[b], A[a]]; vsotaA = nova; izboljsano = true;
+          }
+        }
+      }
+      dodaj(A, razlika(vsotaA, k));
+    }
+  }
+
+  const najboljsi = kandidati.filter(c => c.d <= best + EKIPE_TOLERANCA).map(c => c.s);
+  // Naključno zamenjaj strani, da niso vedno isti igralci v belih
+  return najboljsi.map(sA => {
+    if (n % 2 !== 0 || Math.random() < 0.5) return sA;
+    return new Set([...Array(n).keys()].filter(i => !sA.has(i)));
+  });
+}
+
 function generirajEkipe() {
   const stats = izracunajStatistiko();
   const prisotni = [...selectedForEkipe];
@@ -908,37 +1038,33 @@ function generirajEkipe() {
     return;
   }
   
-  // Ocena za vsakega — dodaj majhen naključni jitter da Premešaj da različen rezultat
   const ocenjeni = prisotni.map(ime => ({
     ime,
-    ocena: (stats[ime] ? ocenaIgralca(stats[ime]) : 50) + (Math.random() * 10 - 5),
+    ocena: stats[ime] ? ocenaIgralca(stats[ime]) : ELO_ZACETNA,
     tekme: stats[ime]?.tekme || 0
-  })).sort((a, b) => b.ocena - a.ocena);
-  
-  // Serpentinsko razporejanje (1→beli, 2→crni, 3→crni, 4→beli, ...)
+  }));
+
+  // Poišči najbolj izenačeno razdelitev; Premešaj izbere naključno med skoraj enako dobrimi
+  const kandidati = najdiRazdelitve(ocenjeni.map(p => p.ocena));
+  const izbrana = kandidati[Math.floor(Math.random() * kandidati.length)];
   const beli = [], crni = [];
-  ocenjeni.forEach((p, i) => {
-    const par = Math.floor(i / 2);
-    if (par % 2 === 0) {
-      if (i % 2 === 0) beli.push(p); else crni.push(p);
-    } else {
-      if (i % 2 === 0) crni.push(p); else beli.push(p);
-    }
-  });
-  
-  const vsotaBeli = beli.reduce((s, p) => s + p.ocena, 0);
-  const vsotaCrni = crni.reduce((s, p) => s + p.ocena, 0);
-  const maxOcena = Math.max(...ocenjeni.map(p => p.ocena), 1);
-  
+  ocenjeni.forEach((p, i) => (izbrana.has(i) ? beli : crni).push(p));
+  beli.sort((a, b) => b.ocena - a.ocena);
+  crni.sort((a, b) => b.ocena - a.ocena);
+
+  const vsotaBeli = beli.reduce((s, p) => s + p.ocena, 0) / beli.length;
+  const vsotaCrni = crni.reduce((s, p) => s + p.ocena, 0) / crni.length;
   const diff = Math.abs(vsotaBeli - vsotaCrni).toFixed(1);
-  
+  const verjBeli = Math.round(pricakovanIzid(vsotaBeli, vsotaCrni) * 100);
+
   // Shrani generirane ekipe za Začni tekmo
   window._zadnjeBeli = beli.map(p => p.ime);
   window._zadnjeCrni = crni.map(p => p.ime);
 
   let html = `
     <div style="display:flex;align-items:center;gap:12px;margin-bottom:12px;flex-wrap:wrap;">
-      <span class="info-chip">Razlika v moči: <strong style="color:var(--green);margin-left:4px">${diff}</strong></span>
+      <span class="info-chip">Razlika povprečij: <strong style="color:var(--green);margin-left:4px">${diff}</strong></span>
+      <span class="info-chip">Možnost zmage: <strong style="margin-left:4px">Beli ${verjBeli}% · Črni ${100 - verjBeli}%</strong></span>
       <button class="btn secondary" onclick="generirajEkipe()" style="padding:6px 14px;font-size:13px">↻ Premešaj</button>
       <button class="btn" onclick="zacniTekmo()" style="padding:6px 14px;font-size:13px">▶ Začni tekmo</button>
     </div>
@@ -946,7 +1072,7 @@ function generirajEkipe() {
       <div class="team-card">
         <div class="team-header white">
           BELI
-          <span class="team-rating">moč: ${vsotaBeli.toFixed(0)}</span>
+          <span class="team-rating">povp. Elo: ${vsotaBeli.toFixed(0)}</span>
         </div>
         ${beli.map(p => `
           <div class="team-player">
@@ -957,7 +1083,7 @@ function generirajEkipe() {
       <div class="team-card">
         <div class="team-header black">
           ČRNI
-          <span class="team-rating">moč: ${vsotaCrni.toFixed(0)}</span>
+          <span class="team-rating">povp. Elo: ${vsotaCrni.toFixed(0)}</span>
         </div>
         ${crni.map(p => `
           <div class="team-player">
@@ -1227,29 +1353,21 @@ function showIgralec(ime) {
   }
 
   const winRate = s.zmage / s.tekme;
-  const drawRate = s.neodloceno / s.tekme;
   const zadnjih5 = s.rezultati.slice(-5);
-  let formaBonus = 0;
-  const formaRazlaga = zadnjih5.map((r, i) => {
-    const weight = (i + 1) / 5;
-    const prispevek = r.r === 'W' ? weight * 0.3 * 100 : r.r === 'D' ? weight * 0.1 * 100 : 0;
-    formaBonus += prispevek;
-    const rezLabel = r.r === 'W' ? 'Zmaga' : r.r === 'D' ? 'Neodl.' : 'Poraz';
-    const rezColor = r.r === 'W' ? 'var(--green)' : r.r === 'D' ? 'var(--amber)' : 'var(--muted)';
-    const d = new Date(r.datum).toLocaleDateString('sl-SI', { day: 'numeric', month: 'short' });
-    return `<tr>
-      <td style="color:var(--muted);font-size:12px">${d}</td>
+  const ocena = Math.round(s.elo);
+  const eloRazlaga = s.eloZgodovina.slice(-10).reverse().map(z => {
+    const rezLabel = z.r === 'W' ? 'Zmaga' : z.r === 'D' ? 'Neodl.' : 'Poraz';
+    const rezColor = z.r === 'W' ? 'var(--green)' : z.r === 'D' ? 'var(--amber)' : 'var(--red)';
+    const d = new Date(z.datum).toLocaleDateString('sl-SI', { day: 'numeric', month: 'short' });
+    const deltaColor = z.delta >= 0 ? 'var(--green)' : 'var(--red)';
+    return `<tr style="border-bottom:1px solid var(--border)">
+      <td style="color:var(--muted);font-size:12px;padding:6px 0">${d}</td>
       <td style="color:${rezColor};font-size:12px">${rezLabel}</td>
-      <td style="font-size:12px">utež ${weight.toFixed(1)}</td>
-      <td style="color:var(--green);font-size:12px;text-align:right">+${prispevek.toFixed(1)}</td>
+      <td style="font-size:12px;color:var(--muted)">${Math.round(z.moja)} vs ${Math.round(z.nasp)}</td>
+      <td style="font-size:12px;color:var(--muted)">${Math.round(z.E * 100)}%</td>
+      <td style="color:${deltaColor};font-size:12px;text-align:right;font-weight:600">${z.delta >= 0 ? '+' : ''}${z.delta.toFixed(1)}</td>
     </tr>`;
   });
-
-  const osnovaPts = (winRate * 100).toFixed(1);
-  const neodlPts = (drawRate * 30).toFixed(1);
-  const formaPts = formaBonus.toFixed(1);
-  const skupaj = Math.round(parseFloat(osnovaPts) + parseFloat(neodlPts) + formaBonus);
-  const ocena = skupaj;
   const winPct = Math.round(winRate * 100);
   const pillClass = winPct >= 55 ? 'green' : winPct >= 40 ? 'amber' : 'red';
 
@@ -1333,7 +1451,7 @@ function showIgralec(ime) {
         <div class="forma">${formaDots}</div>
       </div>
       <div style="text-align:right">
-        <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px">Ocena</div>
+        <div style="font-size:12px;color:var(--muted);text-transform:uppercase;letter-spacing:.8px;margin-bottom:4px">Elo</div>
         <div onclick="toggleRazlaga()" style="font-family:'Bebas Neue',sans-serif;font-size:36px;color:var(--green);line-height:1;cursor:pointer;border-bottom:2px dashed var(--green-dark)" title="Klikni za razlago">${ocena}</div>
         <div style="font-size:11px;color:var(--muted);margin-top:3px">Klikni za razlago</div>
       </div>
@@ -1345,29 +1463,23 @@ function showIgralec(ime) {
 
     <div id="razlaga-ocena" style="display:none">
       <div class="card">
-        <div style="font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin-bottom:12px">Razlaga izračuna ocene</div>
-        <table style="width:100%;font-size:13px;border-collapse:collapse">
-          <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:8px 0;color:var(--text)">Osnova (zmage)</td>
-            <td style="color:var(--muted);padding:8px 0">${s.zmage} / ${s.tekme} × 100</td>
-            <td style="text-align:right;color:var(--green);font-weight:600;padding:8px 0">${osnovaPts} pt</td>
-          </tr>
-          <tr style="border-bottom:1px solid var(--border)">
-            <td style="padding:8px 0;color:var(--text)">Neodločeno bonus</td>
-            <td style="color:var(--muted);padding:8px 0">${s.neodloceno} / ${s.tekme} × 30</td>
-            <td style="text-align:right;color:var(--green);font-weight:600;padding:8px 0">${neodlPts} pt</td>
-          </tr>
-        </table>
-        <div style="font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:14px 0 8px">Forma bonus (zadnjih 5 tekem)</div>
+        <div style="font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin-bottom:8px">Kako deluje Elo ocena</div>
+        <div style="font-size:13px;color:var(--muted);line-height:1.5;margin-bottom:12px">
+          Vsak začne s ${ELO_ZACETNA}. Pred tekmo se iz povprečnih ocen obeh ekip izračuna, kakšna je
+          pričakovana možnost zmage. Če ekipa naredi več od pričakovanega, njeni igralci pridobijo točke,
+          sicer jih izgubijo. Zmaga proti močnejši ekipi prinese več kot proti šibkejši.
+          Velikost spremembe: ${eloK(0)} točk za nove igralce (manj kot 10 tekem), ${eloK(10)} do 30 tekem,
+          nato ${eloK(30)}. Večja razlika v golih spremembo poveča do ×1,5.
+        </div>
+        <div style="font-size:12px;font-weight:600;letter-spacing:.8px;text-transform:uppercase;color:var(--muted);margin:14px 0 8px">Zadnjih 10 sprememb</div>
         <table style="width:100%;border-collapse:collapse">
-          ${formaRazlaga.join('')}
-          <tr style="border-top:1px solid var(--border)">
-            <td colspan="3" style="padding:8px 0;color:var(--muted);font-size:12px">Forma skupaj</td>
-            <td style="text-align:right;color:var(--green);font-weight:600;font-size:12px;padding:8px 0">${formaPts} pt</td>
+          <tr style="color:var(--muted);font-size:11px;text-transform:uppercase">
+            <td>Datum</td><td>Izid</td><td>Ekipa vs nasp.</td><td>Pričak.</td><td style="text-align:right">Elo</td>
           </tr>
+          ${eloRazlaga.join('')}
         </table>
         <div style="border-top:2px solid var(--border);margin-top:8px;padding-top:10px;display:flex;justify-content:space-between;align-items:center">
-          <span style="font-weight:600">Skupaj</span>
+          <span style="font-weight:600">Trenutni Elo</span>
           <span style="font-family:'Bebas Neue',sans-serif;font-size:28px;color:var(--green)">${ocena}</span>
         </div>
       </div>
